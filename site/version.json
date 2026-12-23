@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "notes": "First version: processes, performance, startup apps, users, details, services, tray icon, and Replace Windows Task Manager.",
+  "date": "2026-12-23",
+  "windows": {
+    "file": "FloppaTaskManager.exe",
+    "sha256": "00008da1748eb4a882478c82e1f2e2c4754493055493cfcddf05226d64c4a382"
+  },
+  "linux": {
+    "file": "floppa-task-manager-linux-x86_64",
+    "sha256": "5ed8a8e8035ddc89287e6fa00ee82f9d6e9c6cdf4760c4fc263ca173bd992c71"
+  }
+}

@@ -1,0 +1,34 @@
+{
+ "/": {
+  "date": "2026-12-23",
+  "hash": "addb5959b5dc6d52e7e1b6536aeaa59378bc4878cd40045c5c58a0c40508a219"
+ },
+ "/contact/": {
+  "date": "2026-12-23",
+  "hash": "184af7d5b7cab9e39f032b1bf4610477b4e9cb590c329e017abfc833df23541e"
+ },
+ "/download/": {
+  "date": "2026-12-23",
+  "hash": "1ed04d6047f08b602331489a0f2a3128f4c0be0f61b4e140032f98aad468ef0c"
+ },
+ "/features/": {
+  "date": "2026-12-23",
+  "hash": "5a11b3d138a07a81798464bcb5a0ff8843a7f31d184eb1d484e148f373fe3150"
+ },
+ "/legal/": {
+  "date": "2026-12-23",
+  "hash": "fe921cf98a8e6b9b064b1cd7828aa8e83231a65b1fc661677f55f050924b0569"
+ },
+ "/patch-notes/": {
+  "date": "2026-12-23",
+  "hash": "7290f09815ad4717a154b87e5369f2b4f88f87d524c8e4228384e103ed6a5be6"
+ },
+ "/privacy/": {
+  "date": "2026-12-23",
+  "hash": "077de1bb7884d3ba5e4e35b17a280894e96729ffd4f41316b4f3af675408cfaf"
+ },
+ "/replace-task-manager/": {
+  "date": "2026-12-23",
+  "hash": "be79cb67d8e1d322e483674ef461def3f84a5b457a892dc90eceaec63faadbc7"
+ }
+}

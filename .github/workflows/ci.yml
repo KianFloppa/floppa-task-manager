@@ -1,0 +1,61 @@
+# Tests and builds on Windows and Linux for every push, and takes pictures of the real window on Windows.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - run: cargo build --release
+      - name: Pictures of every page (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # build servers have no graphics card: Mesa's software OpenGL next to the exe (test only)
+          gh release download -R pal1000/mesa-dist-win -p 'mesa3d-*-release-msvc.7z' -O mesa.7z
+          7z e mesa.7z -omesa x64/opengl32.dll x64/libgallium_wgl.dll x64/libglapi.dll -r -y | Out-Null
+          Copy-Item mesa\*.dll target/release/
+          $env:GALLIUM_DRIVER = 'llvmpipe'
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          New-Item -ItemType Directory shots | Out-Null
+          foreach ($page in 0..6) {
+            $p = Start-Process target/release/FloppaTaskManager.exe -ArgumentList '--page', $page -PassThru
+            Start-Sleep 7
+            if ($p.HasExited) { throw "page $page closed by itself" }
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$PWD\shots\page$page.png")
+            $p.Kill(); $p.WaitForExit()
+          }
+          Get-Process FloppaTaskManager -ErrorAction SilentlyContinue | Stop-Process
+      - name: Replace Task Manager and give it back (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\taskmgr.exe'
+          $p = Start-Process target/release/FloppaTaskManager.exe -ArgumentList '--replace-on' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'could not switch on' }
+          if ((Get-ItemProperty $key).Debugger -notlike '*Program Files*FloppaTaskManager.exe*') { throw 'setting not written' }
+          $p = Start-Process target/release/FloppaTaskManager.exe -ArgumentList '--replace-off' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'could not switch off' }
+          if ((Get-ItemProperty $key -ErrorAction SilentlyContinue).Debugger) { throw 'setting still there' }
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: shots
+          path: shots
