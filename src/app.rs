@@ -311,6 +311,11 @@ impl App {
         } else {
             self.order = rows.iter().map(|r| r.key.clone()).collect();
         }
+        // a row that is gone must not stay the target of the buttons: its number can be given to a new process
+        if self.selected.as_ref().is_some_and(|k| !rows.iter().any(|r| &r.key == k)) {
+            self.selected = None;
+            self.selected_pids.clear();
+        }
         let pct = |v: f32| format!("{v:.0}%");
         let gpu = snap.gpu_percent;
         let columns: Vec<(&str, String, Sort, f32)> = if details {

@@ -185,3 +185,42 @@ pub fn set_replace(_on: bool) -> Result<(), String> {
 pub fn request_replace(_on: bool) -> Result<(), String> {
     set_replace(_on)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(pid: u32) -> char {
+        fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| s.rsplit(") ").next().and_then(|r| r.chars().next())).unwrap_or('-')
+    }
+
+    #[test]
+    fn suspend_resume_priority_and_end_work() {
+        let mut c = Command::new("sleep").arg("30").spawn().unwrap();
+        let id = c.id();
+        let pause = || std::thread::sleep(std::time::Duration::from_millis(100));
+        suspend(id, true).unwrap();
+        pause();
+        assert_eq!(state(id), 'T');
+        suspend(id, false).unwrap();
+        pause();
+        assert_ne!(state(id), 'T');
+        set_priority(id, Priority::Low).unwrap();
+        kill(id).unwrap();
+        assert!(!c.wait().unwrap().success());
+    }
+
+    #[test]
+    fn startup_apps_switch_off_and_on() {
+        let dir = std::env::temp_dir().join(format!("ftm-test-{}", std::process::id()));
+        fs::create_dir_all(dir.join("autostart")).unwrap();
+        fs::write(dir.join("autostart/zz-ftm.desktop"), "[Desktop Entry]\nName=FTM test\nExec=true\n").unwrap();
+        std::env::set_var("XDG_CONFIG_HOME", &dir);
+        let find = || startup_list().into_iter().find(|s| s.name == "FTM test").unwrap();
+        startup_set(&find(), false).unwrap();
+        assert!(!find().enabled);
+        startup_set(&find(), true).unwrap();
+        assert!(find().enabled);
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

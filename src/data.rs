@@ -108,15 +108,18 @@ pub fn start(wake: impl Fn() + Send + 'static) -> Arc<Shared> {
             .with_cmd(UpdateKind::OnlyIfNotSet);
         let mut last = Instant::now();
         let mut first = true;
+        let mut early = false;
         loop {
             let every = out.every_ms.load(Ordering::Relaxed);
-            let due = first || (every > 0 && last.elapsed() >= Duration::from_millis(every));
+            let due = first || early || (every > 0 && last.elapsed() >= Duration::from_millis(every));
             if !due {
                 std::thread::sleep(Duration::from_millis(100));
                 continue;
             }
             let secs = last.elapsed().as_secs_f64().max(0.2);
+
             last = Instant::now();
+            early = false;
             sys.refresh_cpu_all();
             sys.refresh_memory();
             sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
@@ -284,8 +287,8 @@ pub fn start(wake: impl Fn() + Send + 'static) -> Arc<Shared> {
             // the first reading has no "since last time" yet: take the second one soon
             if first {
                 first = false;
-                std::thread::sleep(Duration::from_millis(300));
-                last = Instant::now() - Duration::from_secs(60);
+                std::thread::sleep(Duration::from_millis(500));
+                early = true;
             }
         }
     });

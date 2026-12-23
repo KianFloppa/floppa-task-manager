@@ -4,10 +4,10 @@
   "date": "2026-12-23",
   "windows": {
     "file": "FloppaTaskManager.exe",
-    "sha256": "00008da1748eb4a882478c82e1f2e2c4754493055493cfcddf05226d64c4a382"
+    "sha256": "61395c1b15e4d36e6f24f36c1c39bc28ec077fdc5c1fbe8a94c3c912817fc9ff"
   },
   "linux": {
     "file": "floppa-task-manager-linux-x86_64",
-    "sha256": "5ed8a8e8035ddc89287e6fa00ee82f9d6e9c6cdf4760c4fc263ca173bd992c71"
+    "sha256": "c5319bd2381e1e820723ba958e1d2ab98dc06ed32c59d854635b1c35a0ca1e09"
   }
 }

@@ -274,11 +274,25 @@ pub fn service_set(name: &str, start: bool) -> Result<(), String> {
     if o.status.success() { Ok(()) } else { Err("Windows refused it. Restart as administrator and try again.".into()) }
 }
 
+fn is_ours(h: HWND) -> bool {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(h, &mut pid) };
+    let mut name = [0u16; 1024];
+    let mut len = name.len() as u32;
+    let ok = with_process(pid, PROCESS_QUERY_LIMITED_INFORMATION, |p| unsafe { QueryFullProcessImageNameW(p, 0, name.as_mut_ptr(), &mut len) != 0 });
+    pid != std::process::id() && ok.is_ok() && String::from_utf16_lossy(&name[..len as usize]).contains("FloppaTaskManager")
+}
+
 /// Brings an already open window to the front instead of opening a second one.
 pub fn focus_running() -> bool {
     unsafe {
-        let h = FindWindowW(std::ptr::null(), wide(crate::NAME).as_ptr());
-        if h.is_null() || IsWindowVisible(h) == 0 {
+        // a folder window can have the same title: only our own program counts
+        let title = wide(crate::NAME);
+        let mut h = FindWindowExW(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null(), title.as_ptr());
+        while !h.is_null() && !(IsWindowVisible(h) != 0 && is_ours(h)) {
+            h = FindWindowExW(std::ptr::null_mut(), h, std::ptr::null(), title.as_ptr());
+        }
+        if h.is_null() {
             return false;
         }
         if IsIconic(h) != 0 {
