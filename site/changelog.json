@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.1.1",
+  "date": "2026-12-24",
+  "notes": "Move the columns by dragging them, a clear arrow on the sorted column, and startup apps separated from system parts."
+ },
+ {
   "version": "0.1.0",
   "date": "2026-12-23",
   "notes": "First version: processes, performance, startup apps, users, details, services, tray icon, and Replace Windows Task Manager."

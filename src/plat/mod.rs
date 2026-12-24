@@ -19,6 +19,8 @@ pub struct Startup {
     pub command: String,
     pub source: String,
     pub enabled: bool,
+    /// a part of the system rather than an app
+    pub system: bool,
     pub id: String,
 }
 

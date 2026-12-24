@@ -127,12 +127,32 @@ fn config_home() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"))
 }
 
+pub fn config_dir() -> PathBuf {
+    config_home().join("floppa-task-manager")
+}
+
+/// Desktop parts say so in their file: hidden from menus, tied to one desktop, or a helper from /usr/lib.
+fn is_system(text: &str) -> bool {
+    text.lines().any(|l| {
+        let l = l.trim();
+        l == "NoDisplay=true" || l.starts_with("OnlyShowIn=") || l.starts_with("X-KDE-autostart-phase") || l.starts_with("X-GNOME-Autostart-Phase") || l.starts_with("Exec=/usr/lib")
+    })
+}
+
+/// Does this entry start on this desktop at all? Others (GNOME's on KDE and so on) are only noise.
+fn for_this_desktop(only: &str, not: &str, now: &str) -> bool {
+    let has = |list: &str| list.split(';').any(|d| !d.is_empty() && now.split(':').any(|n| n.eq_ignore_ascii_case(d)));
+    now.is_empty() || ((only.is_empty() || has(only)) && !has(not))
+}
+
 pub fn startup_list() -> Vec<Startup> {
     let user = config_home().join("autostart");
+    let shared = PathBuf::from("/etc/xdg/autostart");
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     // the user's file of the same name wins over the system one
-    for (dir, source) in [(user, "Your account"), (PathBuf::from("/etc/xdg/autostart"), "System")] {
+    for (dir, source) in [(user, "Your account"), (shared.clone(), "All users")] {
         for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
             let file = e.file_name().to_string_lossy().into_owned();
             if !file.ends_with(".desktop") || !seen.insert(file.clone()) {
@@ -140,7 +160,13 @@ pub fn startup_list() -> Vec<Startup> {
             }
             let Ok(text) = fs::read_to_string(e.path()) else { continue };
             let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").trim().to_string();
-            out.push(Startup { name: get("Name="), command: get("Exec="), source: source.into(), enabled: get("Hidden=") != "true", id: e.path().display().to_string() });
+            if !for_this_desktop(&get("OnlyShowIn="), &get("NotShowIn="), &desktop) {
+                continue;
+            }
+            // switching a system entry off puts a copy into the account: it stays a system entry
+            let system = shared.join(&file).exists() && is_system(&text);
+            let source = if shared.join(&file).exists() { "All users" } else { source };
+            out.push(Startup { name: get("Name="), command: get("Exec="), source: source.into(), enabled: get("Hidden=") != "true", id: e.path().display().to_string(), system });
         }
     }
     out.sort_by_key(|s| s.name.to_lowercase());
@@ -208,6 +234,13 @@ mod tests {
         set_priority(id, Priority::Low).unwrap();
         kill(id).unwrap();
         assert!(!c.wait().unwrap().success());
+    }
+
+    #[test]
+    fn system_entries_are_told_apart() {
+        assert!(is_system("[Desktop Entry]\nName=PolicyKit Authentication Agent\nExec=/usr/lib/polkit-kde-authentication-agent-1\n"));
+        assert!(!is_system("[Desktop Entry]\nName=Steam\nExec=/usr/bin/steam -silent\n"));
+        assert!(for_this_desktop("KDE;", "", "KDE") && !for_this_desktop("GNOME;Unity;", "", "KDE") && !for_this_desktop("", "KDE", "KDE"));
     }
 
     #[test]

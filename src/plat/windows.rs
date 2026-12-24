@@ -202,13 +202,23 @@ fn enabled(user: bool, list: &str, name: &str) -> bool {
         .unwrap_or(true)
 }
 
+pub fn config_dir() -> std::path::PathBuf {
+    std::env::var_os("APPDATA").map(std::path::PathBuf::from).unwrap_or_default().join("Floppa Task Manager")
+}
+
+/// Programs from the Windows folder (such as the security icon) are parts of the system.
+fn in_windows(command: &str) -> bool {
+    let c = command.trim_start_matches('"').to_lowercase();
+    c.starts_with("%windir%") || c.starts_with("%systemroot%") || c.starts_with(&format!("{}\\", std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into()).to_lowercase()))
+}
+
 pub fn startup_list() -> Vec<Startup> {
     let mut out = Vec::new();
     for (user, source) in [(true, "Your account"), (false, "All users")] {
         if let Ok(k) = hive(user).open_subkey(RUN) {
             for (name, _) in k.enum_values().flatten() {
                 let command: String = k.get_value(&name).unwrap_or_default();
-                out.push(Startup { enabled: enabled(user, "Run", &name), id: format!("{}|Run|{name}", user as u8), name, command, source: source.into() });
+                out.push(Startup { enabled: enabled(user, "Run", &name), id: format!("{}|Run|{name}", user as u8), name, system: in_windows(&command), command, source: source.into() });
             }
         }
         let base = std::env::var_os(if user { "APPDATA" } else { "PROGRAMDATA" }).map(std::path::PathBuf::from).unwrap_or_default();
@@ -219,7 +229,7 @@ pub fn startup_list() -> Vec<Startup> {
                 continue;
             }
             let name = file.trim_end_matches(".lnk").to_string();
-            out.push(Startup { enabled: enabled(user, "StartupFolder", &file), id: format!("{}|StartupFolder|{file}", user as u8), name, command: e.path().display().to_string(), source: source.into() });
+            out.push(Startup { enabled: enabled(user, "StartupFolder", &file), id: format!("{}|StartupFolder|{file}", user as u8), name, command: e.path().display().to_string(), source: source.into(), system: false });
         }
     }
     out.sort_by_key(|s| s.name.to_lowercase());

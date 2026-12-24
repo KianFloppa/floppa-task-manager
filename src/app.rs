@@ -19,7 +19,7 @@ const ROW: f32 = 26.0;
 
 const PAGES: [&str; 7] = ["Processes", "Performance", "Startup apps", "Users", "Details", "Services", "Settings"];
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Sort {
     Name,
     Cpu,
@@ -28,6 +28,75 @@ enum Sort {
     Gpu,
     Pid,
     User,
+}
+
+const COLUMNS: [(Sort, &str); 7] = [(Sort::Name, "name"), (Sort::Cpu, "cpu"), (Sort::Mem, "memory"), (Sort::Disk, "disk"), (Sort::Gpu, "gpu"), (Sort::Pid, "pid"), (Sort::User, "user")];
+
+impl Sort {
+    fn word(self) -> &'static str {
+        COLUMNS.iter().find(|c| c.0 == self).map_or("name", |c| c.1)
+    }
+    fn from_word(w: &str) -> Option<Sort> {
+        COLUMNS.iter().find(|c| c.1 == w).map(|c| c.0)
+    }
+}
+
+/// What is remembered between starts: a small text file, one "key=value" per line.
+#[derive(Clone, PartialEq, Debug)]
+struct Prefs {
+    /// column order of Processes and Users, and of Details
+    columns: [Vec<Sort>; 2],
+    sort: Sort,
+    desc: bool,
+    speed: u64,
+    /// keeps the order while the mouse rests on the list, so the row you aim for doesn't jump away
+    hold_order: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Prefs {
+        Prefs { columns: [vec![Sort::Cpu, Sort::Mem, Sort::Disk, Sort::Gpu], vec![Sort::Pid, Sort::User, Sort::Cpu, Sort::Mem]], sort: Sort::Name, desc: false, speed: 1000, hold_order: true }
+    }
+}
+
+impl Prefs {
+    fn write(&self) -> String {
+        let list = |c: &[Sort]| c.iter().map(|s| s.word()).collect::<Vec<_>>().join(",");
+        format!("columns={}\ndetails={}\nsort={}\ndesc={}\nspeed={}\nhold={}\n", list(&self.columns[0]), list(&self.columns[1]), self.sort.word(), self.desc, self.speed, self.hold_order)
+    }
+    fn read(text: &str) -> Prefs {
+        let mut p = Prefs::default();
+        for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
+            match k {
+                "columns" | "details" => {
+                    // only a full set counts, so a damaged file can never lose a column
+                    let at = (k == "details") as usize;
+                    let got: Vec<Sort> = v.split(',').filter_map(Sort::from_word).collect();
+                    if got.len() == p.columns[at].len() && p.columns[at].iter().all(|c| got.contains(c)) {
+                        p.columns[at] = got;
+                    }
+                }
+                "sort" => p.sort = Sort::from_word(v).unwrap_or(p.sort),
+                "desc" => p.desc = v == "true",
+                "speed" => p.speed = v.parse().ok().filter(|s| [0, 500, 1000, 4000].contains(s)).unwrap_or(p.speed),
+                "hold" => p.hold_order = v == "true",
+                _ => {}
+            }
+        }
+        p
+    }
+}
+
+/// Where a dragged column lands: `others` are the widths of the columns that stay, `center` its middle from the left.
+fn drop_at(others: &[f32], own: f32, center: f32) -> usize {
+    let mut x = 0.0;
+    for (i, w) in others.iter().enumerate() {
+        if center < x + (own + w) / 2.0 {
+            return i;
+        }
+        x += w;
+    }
+    others.len()
 }
 
 #[derive(Clone, Default)]
@@ -138,8 +207,11 @@ pub struct App {
     shared: Arc<Shared>,
     page: usize,
     search: String,
-    sort: Sort,
-    desc: bool,
+    prefs: Prefs,
+    saved: Prefs,
+    /// the column being moved, and how far the mouse is from its left edge
+    drag: Option<(Sort, f32)>,
+    show_system: bool,
     open: HashSet<String>,
     selected: Option<String>,
     selected_pids: Vec<u32>,
@@ -150,9 +222,6 @@ pub struct App {
     loaded: Option<usize>,
     message: Arc<Mutex<String>>,
     new_task: Option<String>,
-    speed: u64,
-    /// keeps the order while the mouse rests on the list, so the row you aim for doesn't jump away
-    hold_order: bool,
     order: Vec<String>,
     hovering: bool,
 }
@@ -177,12 +246,16 @@ impl App {
         crate::tray::ensure();
         let wake = ctx.clone();
         let shared = data::start(move || wake.request_repaint());
+        let prefs = Prefs::read(&std::fs::read_to_string(plat::config_dir().join("settings.txt")).unwrap_or_default());
+        shared.every_ms.store(prefs.speed, Ordering::Relaxed);
         App {
             shared,
             page: page.min(PAGES.len() - 1),
             search: String::new(),
-            sort: Sort::Name,
-            desc: false,
+            saved: prefs.clone(),
+            prefs,
+            drag: None,
+            show_system: false,
             open: HashSet::new(),
             selected: None,
             selected_pids: Vec::new(),
@@ -193,8 +266,6 @@ impl App {
             loaded: None,
             message: Arc::default(),
             new_task: None,
-            speed: 1000,
-            hold_order: true,
             order: Vec::new(),
             hovering: false,
         }
@@ -305,7 +376,7 @@ impl App {
 
     /// The table used by Processes, Users and Details.
     fn table(&mut self, ui: &mut Ui, snap: &Snapshot, mut rows: Vec<Row>, details: bool) {
-        if self.hold_order && self.hovering && !self.order.is_empty() {
+        if self.prefs.hold_order && self.hovering && !self.order.is_empty() {
             let at: std::collections::HashMap<&str, usize> = self.order.iter().enumerate().map(|(i, k)| (k.as_str(), i)).collect();
             rows.sort_by_key(|r| at.get(r.key.as_str()).copied().unwrap_or(usize::MAX));
         } else {
@@ -318,36 +389,77 @@ impl App {
         }
         let pct = |v: f32| format!("{v:.0}%");
         let gpu = snap.gpu_percent;
-        let columns: Vec<(&str, String, Sort, f32)> = if details {
-            vec![("PID", String::new(), Sort::Pid, 70.0), ("User", String::new(), Sort::User, 110.0), ("CPU", String::new(), Sort::Cpu, 64.0), ("Memory", String::new(), Sort::Mem, 92.0)]
-        } else {
-            let mut c = vec![("CPU", pct(snap.cpu), Sort::Cpu, 72.0), ("Memory", pct(snap.mem_percent), Sort::Mem, 96.0), ("Disk", format!("{:.1} MB/s", snap.disk_total / 1048576.0), Sort::Disk, 96.0)];
-            if let Some(g) = gpu {
-                c.push(("GPU", pct(g), Sort::Gpu, 72.0));
-            }
-            c
-        };
+        let side = details as usize;
+        let mut columns: Vec<(&str, String, Sort, f32)> = self.prefs.columns[side]
+            .iter()
+            .filter(|c| **c != Sort::Gpu || gpu.is_some())
+            .map(|c| {
+                let top = |t: String| if details { String::new() } else { t };
+                match c {
+                    Sort::Pid => ("PID", String::new(), *c, 70.0),
+                    Sort::User => ("User", String::new(), *c, 110.0),
+                    Sort::Cpu => ("CPU", top(pct(snap.cpu)), *c, 72.0),
+                    Sort::Mem => ("Memory", top(pct(snap.mem_percent)), *c, 96.0),
+                    Sort::Disk => ("Disk", top(format!("{:.1} MB/s", snap.disk_total / 1048576.0)), *c, 96.0),
+                    _ => ("GPU", top(pct(gpu.unwrap_or(0.0))), *c, 72.0),
+                }
+            })
+            .collect();
         let numbers: f32 = columns.iter().map(|c| c.3).sum();
         let width = ui.available_width() - 12.0;
         let name_w = if details { 250.0 } else { (width - numbers).max(220.0) };
 
         // header
         let (head, _) = ui.allocate_exact_size(vec2(width, 40.0), Sense::hover());
+        // a held column follows the mouse and the others make room for it
+        let start = head.left() + name_w;
+        let mouse = ui.input(|i| i.pointer.latest_pos());
+        let mut held: Option<(Sort, f32)> = None;
+        if let (Some((s, grab)), Some(m)) = (self.drag, mouse) {
+            if let Some(from) = columns.iter().position(|c| c.2 == s) {
+                let own = columns[from].3;
+                let left = (m.x - grab).clamp(start, start + numbers - own);
+                let moved = columns.remove(from);
+                let to = drop_at(&columns.iter().map(|c| c.3).collect::<Vec<_>>(), own, left - start + own / 2.0);
+                columns.insert(to, moved);
+                held = Some((s, left));
+                let mut order: Vec<Sort> = columns.iter().map(|c| c.2).collect();
+                // a hidden column (GPU without a graphics card) keeps its place in the list
+                order.extend(self.prefs.columns[side].iter().filter(|c| !columns.iter().any(|x| x.2 == **c)));
+                self.prefs.columns[side] = order;
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            }
+            if !ui.input(|i| i.pointer.any_down()) {
+                self.drag = None;
+            }
+        }
         let cell = |ui: &mut Ui, app: &mut App, r: Rect, title: &str, top: &str, s: Sort, right: bool| {
-            let resp = ui.interact(r, ui.scope_id().with(("head", title)), Sense::click());
-            if resp.hovered() {
-                ui.painter().rect_filled(r, 3.0, HOVER);
+            let resp = ui.interact(r, ui.scope_id().with(("head", title)), if right { Sense::click_and_drag() } else { Sense::click() });
+            let sorted = app.prefs.sort == s;
+            let moving = held.is_some_and(|h| h.0 == s);
+            if moving || resp.hovered() || sorted {
+                ui.painter().rect_filled(r, 3.0, if moving { PICKED } else if resp.hovered() { HOVER } else { RAIL });
             }
             let (x, a) = if right { (r.right() - 8.0, Align2::RIGHT_CENTER) } else { (r.left() + 8.0, Align2::LEFT_CENTER) };
             ui.painter().text(pos2(x, r.top() + 11.0), a, top, FontId::proportional(14.0), TEXT);
-            let arrow = app.sort == s;
-            ui.painter().text(pos2(x, r.bottom() - 10.0), a, title, FontId::proportional(12.0), if arrow { ACCENT } else { DIM });
+            let t = ui.painter().text(pos2(x, r.bottom() - 10.0), a, title, FontId::proportional(12.0), if sorted { ACCENT } else { DIM });
+            if sorted {
+                // drawn, not a letter: points down when the biggest is on top, up when the smallest is
+                let c = pos2(if right { t.left() - 10.0 } else { t.right() + 10.0 }, t.center().y);
+                let d = if app.prefs.desc { 1.0 } else { -1.0 };
+                ui.painter().add(egui::Shape::convex_polygon(vec![c + vec2(-5.0, -3.0 * d), c + vec2(5.0, -3.0 * d), c + vec2(0.0, 4.0 * d)], ACCENT, Stroke::NONE));
+                ui.painter().hline(r.x_range(), r.bottom() - 1.0, Stroke::new(2.0, ACCENT));
+            }
+            if resp.drag_started() {
+                let from = ui.input(|i| i.pointer.press_origin()).unwrap_or(r.min);
+                app.drag = Some((s, from.x - r.left()));
+            }
             if resp.clicked() {
-                if app.sort == s {
-                    app.desc = !app.desc;
+                if sorted {
+                    app.prefs.desc = !app.prefs.desc;
                 } else {
-                    app.sort = s;
-                    app.desc = !matches!(s, Sort::Name | Sort::Pid | Sort::User);
+                    app.prefs.sort = s;
+                    app.prefs.desc = !matches!(s, Sort::Name | Sort::Pid | Sort::User);
                 }
                 app.order.clear();
             }
@@ -355,9 +467,16 @@ impl App {
         let mut x = head.left();
         cell(ui, self, Rect::from_min_size(pos2(x, head.top()), vec2(name_w, 40.0)), "Name", "", Sort::Name, false);
         x += name_w;
+        let mut last = None;
         for (title, top, s, w) in &columns {
-            cell(ui, self, Rect::from_min_size(pos2(x, head.top()), vec2(*w, 40.0)), title, top, *s, true);
+            let at = held.filter(|h| h.0 == *s).map_or(x, |h| h.1);
+            let r = Rect::from_min_size(pos2(at, head.top()), vec2(*w, 40.0));
+            if at != x { last = Some((r, *title, top, *s)) } else { cell(ui, self, r, title, top, *s, true) }
             x += w;
+        }
+        // the held one on top of the others
+        if let Some((r, title, top, s)) = last {
+            cell(ui, self, r, title, top, s, true);
         }
         if details {
             ui.painter().text(pos2(x + 12.0, head.bottom() - 10.0), Align2::LEFT_CENTER, "Command line", FontId::proportional(12.0), DIM);
@@ -405,6 +524,9 @@ impl App {
                     let c = Rect::from_min_size(pos2(x, r.top()), vec2(*w, ROW));
                     if !details {
                         ui.painter().rect_filled(c.shrink2(vec2(1.0, 0.5)), 0.0, ACCENT.gamma_multiply(0.06 + 0.5 * heat.clamp(0.0, 1.0)));
+                    }
+                    if held.is_some_and(|h| h.0 == *s) {
+                        ui.painter().rect_filled(c, 0.0, Color32::from_white_alpha(14));
                     }
                     ui.painter().with_clip_rect(c.intersect(ui.clip_rect())).text(pos2(c.right() - 8.0, c.center().y), Align2::RIGHT_CENTER, text, FontId::proportional(13.0), TEXT);
                     x += w;
@@ -490,7 +612,7 @@ impl App {
                 continue;
             }
             rows.push(Row { header: true, label: format!("{title} ({})", list.len()), key: title.into(), ..Row::default() });
-            rows.extend(grouped(&list, prefix, 0, &self.open, self.sort, self.desc));
+            rows.extend(grouped(&list, prefix, 0, &self.open, self.prefs.sort, self.prefs.desc));
         }
         self.table(ui, snap, rows, false);
     }
@@ -509,7 +631,7 @@ impl App {
             head.pids.clear();
             rows.push(head);
             if self.open.contains(&key) {
-                rows.extend(grouped(&list, &key, 1, &self.open, self.sort, self.desc));
+                rows.extend(grouped(&list, &key, 1, &self.open, self.prefs.sort, self.prefs.desc));
             }
         }
         self.table(ui, snap, rows, false);
@@ -517,7 +639,7 @@ impl App {
 
     fn details(&mut self, ui: &mut Ui, snap: &Snapshot) {
         let mut rows: Vec<Row> = snap.procs.iter().filter(|p| self.matches(p)).map(Row::of).collect();
-        sort_rows(&mut rows, self.sort, self.desc);
+        sort_rows(&mut rows, self.prefs.sort, self.prefs.desc);
         self.table(ui, snap, rows, true);
     }
 
@@ -588,22 +710,67 @@ impl App {
 
     fn startup_page(&mut self, ui: &mut Ui) {
         let mut change = None;
+        let width = ui.available_width() - 12.0;
+        // Name, From, Status, Command
+        let at = [0.0, 280.0, 400.0, 500.0];
+        let text = |ui: &Ui, r: Rect, i: usize, t: &str, c: Color32| {
+            let right = at.get(i + 1).map_or(r.right(), |x| r.left() + x);
+            let cell = Rect::from_min_max(pos2(r.left() + at[i], r.top()), pos2(right - 8.0, r.bottom()));
+            ui.painter().with_clip_rect(cell.intersect(ui.clip_rect())).text(pos2(cell.left() + 8.0, cell.center().y), Align2::LEFT_CENTER, t, FontId::proportional(13.0), c);
+        };
+        let (head, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
+        for (i, h) in ["Name", "From", "Status", "Command"].iter().enumerate() {
+            text(ui, head, i, h, DIM);
+        }
+        ui.painter().hline(head.x_range(), head.bottom(), Stroke::new(1.0, LINE));
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            egui::Grid::new("startup").striped(true).num_columns(4).spacing(vec2(24.0, 10.0)).show(ui, |ui| {
-                for h in ["Name", "From", "Status", "Command"] {
-                    ui.label(RichText::new(h).color(DIM));
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for system in [false, true] {
+                let list: Vec<(usize, &Startup)> = self.startup.iter().enumerate().filter(|(_, s)| s.system == system).collect();
+                if system && list.is_empty() {
+                    continue;
                 }
-                ui.end_row();
-                for (i, s) in self.startup.iter().enumerate() {
-                    ui.label(&s.name);
-                    ui.label(&s.source);
-                    if ui.button(if s.enabled { "Enabled" } else { "Disabled" }).on_hover_text("Click to switch").clicked() {
+                ui.add_space(if system { 14.0 } else { 6.0 });
+                let (r, resp) = ui.allocate_exact_size(vec2(width, 30.0), if system { Sense::click() } else { Sense::hover() });
+                let mut x = r.left() + 8.0;
+                if system {
+                    if resp.hovered() {
+                        ui.painter().rect_filled(r, 3.0, HOVER);
+                    }
+                    let c = pos2(x + 4.0, r.center().y);
+                    let pts = if self.show_system { [c + vec2(-4.0, -2.0), c + vec2(0.0, 3.0), c + vec2(4.0, -2.0)] } else { [c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)] };
+                    ui.painter().add(egui::Shape::line(pts.to_vec(), Stroke::new(1.5, DIM)));
+                    x += 16.0;
+                }
+                let t = ui.painter().text(pos2(x, r.center().y), Align2::LEFT_CENTER, format!("{} ({})", if system { "System" } else { "Apps" }, list.len()), FontId::proportional(14.0), ACCENT);
+                if system {
+                    ui.painter().text(pos2(t.right() + 14.0, r.center().y), Align2::LEFT_CENTER, "Parts of the system itself. Best left on.", FontId::proportional(12.5), DIM);
+                    if resp.clicked() {
+                        self.show_system = !self.show_system;
+                    }
+                    if !self.show_system {
+                        continue;
+                    }
+                }
+                if list.is_empty() {
+                    let (r, _) = ui.allocate_exact_size(vec2(width, 30.0), Sense::hover());
+                    text(ui, r, 0, "No apps start by themselves.", DIM);
+                }
+                for (i, s) in list {
+                    let (r, resp) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
+                    if resp.contains_pointer() {
+                        ui.painter().rect_filled(r, 3.0, HOVER);
+                    }
+                    text(ui, r, 0, &s.name, TEXT);
+                    text(ui, r, 1, &s.source, DIM);
+                    text(ui, r, 3, &s.command, DIM);
+                    let b = Rect::from_min_size(pos2(r.left() + at[2], r.top() + 3.0), vec2(84.0, 26.0));
+                    let label = RichText::new(if s.enabled { "Enabled" } else { "Disabled" }).color(if s.enabled { TEXT } else { DIM });
+                    if ui.put(b, egui::Button::new(label)).on_hover_text("Click to switch").clicked() {
                         change = Some(i);
                     }
-                    ui.add(egui::Label::new(RichText::new(&s.command).color(DIM)).truncate());
-                    ui.end_row();
                 }
-            });
+            }
         });
         if let Some(i) = change {
             let s = self.startup[i].clone();
@@ -644,14 +811,14 @@ impl App {
         ui.label(RichText::new("Update speed").color(DIM));
         ui.horizontal(|ui| {
             for (label, ms) in [("High", 500), ("Normal", 1000), ("Low", 4000), ("Paused", 0)] {
-                if ui.selectable_label(self.speed == ms, label).clicked() {
-                    self.speed = ms;
+                if ui.selectable_label(self.prefs.speed == ms, label).clicked() {
+                    self.prefs.speed = ms;
                     self.shared.every_ms.store(ms, Ordering::Relaxed);
                 }
             }
         });
         ui.add_space(14.0);
-        ui.checkbox(&mut self.hold_order, "Keep rows in place while the mouse is on the list");
+        ui.checkbox(&mut self.prefs.hold_order, "Keep rows in place while the mouse is on the list");
         if let Some(on) = plat::replace_state() {
             ui.add_space(18.0);
             ui.label(RichText::new("Windows Task Manager").color(DIM));
@@ -788,12 +955,38 @@ impl eframe::App for App {
         if close {
             self.new_task = None;
         }
+        // written once a column is let go, not on every step of the way
+        if self.prefs != self.saved && self.drag.is_none() {
+            let dir = plat::config_dir();
+            let _ = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("settings.txt"), self.prefs.write()));
+            self.saved = self.prefs.clone();
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_survive_a_restart_and_a_damaged_file() {
+        let mut p = Prefs::default();
+        p.columns[0] = vec![Sort::Gpu, Sort::Cpu, Sort::Disk, Sort::Mem];
+        (p.sort, p.desc, p.speed, p.hold_order) = (Sort::Mem, true, 500, false);
+        assert_eq!(Prefs::read(&p.write()), p);
+        assert_eq!(Prefs::read(""), Prefs::default());
+        assert_eq!(Prefs::read("columns=cpu,cpu,gpu,x\nspeed=3\nsort=zzz"), Prefs::default());
+    }
+
+    #[test]
+    fn a_dragged_column_lands_where_it_is_held() {
+        // CPU 72 held, others Memory 96, Disk 96, GPU 72
+        let others = [96.0, 96.0, 72.0];
+        assert_eq!(drop_at(&others, 72.0, 36.0), 0);
+        assert_eq!(drop_at(&others, 72.0, 96.0 + 36.0), 1);
+        assert_eq!(drop_at(&others, 72.0, 192.0 + 36.0), 2);
+        assert_eq!(drop_at(&others, 72.0, 264.0 + 36.0), 3);
+    }
 
     fn p(pid: u32, parent: u32, started: u64, name: &str) -> Proc {
         Proc { pid, parent: Some(parent), started, name: name.into(), cpu: 1.0, ..Proc::default() }
