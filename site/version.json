@@ -1,13 +1,13 @@
 {
-  "version": "0.1.1",
-  "notes": "Move the columns by dragging them, a clear arrow on the sorted column, and startup apps separated from system parts.",
+  "version": "0.1.2",
+  "notes": "New: the app icon fills its space, so it is as big as other taskbar icons.",
   "date": "2026-12-24",
   "windows": {
     "file": "FloppaTaskManager.exe",
-    "sha256": "905fe949674629c3d9cc250a199b5e26e2ee82c085c13abb760877119e0a3d4a"
+    "sha256": "fa16361910233809c8c7d3a193b709b9be1f95d092043ff1148c6101a484617f"
   },
   "linux": {
     "file": "floppa-task-manager-linux-x86_64",
-    "sha256": "7f171d8cd1985cd8571915a0b677ca976ed7fffa4ef164741872314507e2472f"
+    "sha256": "dae7747ad3e0d7ba2051491bd11d09b7c4a2fa5c6e261ec73a1d2a09a3905409"
   }
 }

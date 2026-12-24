@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.1.2",
+  "date": "2026-12-24",
+  "notes": "New: the app icon fills its space, so it is as big as other taskbar icons."
+ },
+ {
   "version": "0.1.1",
   "date": "2026-12-24",
   "notes": "Move the columns by dragging them, a clear arrow on the sorted column, and startup apps separated from system parts."
