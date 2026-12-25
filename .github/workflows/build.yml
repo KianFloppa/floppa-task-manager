@@ -1,0 +1,25 @@
+# Builds the Windows and Linux files the same way as release.sh, on a "build/..." branch. It publishes nothing: the changed
+# site/ folder goes to the branch build-output (one commit, replaced each time).
+name: build
+on:
+  workflow_dispatch: {}
+  push: {branches: ['build/**']}
+permissions: {contents: write}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q mingw-w64
+          rustup update stable && rustup default stable && rustup target add x86_64-pc-windows-gnu
+          pip install ziglang fonttools brotli pillow --break-system-packages
+          cargo install --locked cargo-zigbuild
+          ./release.sh "$(sed -nE '/^## /{x;s/^/x/;/^xx$/q;x;d};/^- /s/^- //p' CHANGELOG.md | tr '\n' ' ' | sed 's/ $//')"
+          cat site/version.json
+      - run: |
+          cd site && git init -q -b build-output && git add -A
+          git -c user.name=build -c user.email=build@users.noreply.github.com commit -q -m "Build of ${GITHUB_SHA}"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${TOKEN}" | base64 -w0)" push -q -f "https://github.com/${GITHUB_REPOSITORY}" build-output
+        env: {TOKEN: "${{ github.token }}"}

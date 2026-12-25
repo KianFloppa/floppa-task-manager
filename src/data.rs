@@ -49,6 +49,8 @@ pub struct Snapshot {
     /// bytes per second, all drives
     pub disk_total: f64,
     pub gpu_percent: Option<f32>,
+    /// FloppaOS Game Mode: the game it is on for
+    pub game_mode: Option<String>,
 }
 
 pub struct Shared {
@@ -214,7 +216,7 @@ pub fn start(wake: impl Fn() + Send + 'static) -> Arc<Shared> {
                 let mount = d.mount_point().display().to_string();
                 // one card per drive: Linux mounts the same one many times
                 let id = if cfg!(windows) { mount.clone() } else { name.clone() };
-                if d.total_space() == 0 || (!cfg!(windows) && !name.starts_with("/dev/")) || !seen.insert(id.clone()) {
+                if d.total_space() == 0 || start_partition(&mount) || (!cfg!(windows) && !name.starts_with("/dev/")) || !seen.insert(id.clone()) {
                     continue;
                 }
                 let u = d.usage();
@@ -281,6 +283,7 @@ pub fn start(wake: impl Fn() + Send + 'static) -> Arc<Shared> {
                 mem_percent,
                 disk_total,
                 gpu_percent,
+                game_mode: if cfg!(windows) { None } else { std::fs::read_to_string("/run/floppaos-gamemode/status").ok().and_then(|t| game_of(&t)) },
             };
             *out.snap.lock().unwrap() = Arc::new(snap);
             wake();
@@ -293,4 +296,34 @@ pub fn start(wake: impl Fn() + Send + 'static) -> Arc<Shared> {
         }
     });
     shared
+}
+
+/// The game in Game Mode's status line, {"game":"THE FINALS",...}; None while it waits.
+fn game_of(status: &str) -> Option<String> {
+    let rest = status.split_once("\"game\":\"")?.1;
+    let mut out = String::new();
+    let mut c = rest.chars();
+    loop {
+        match c.next()? {
+            '"' => return Some(out),
+            '\\' => out.push(c.next()?),
+            x => out.push(x),
+        }
+    }
+}
+
+/// The small partition the PC starts from: part of a drive, not a drive someone wants to watch.
+fn start_partition(mount: &str) -> bool {
+    matches!(mount, "/boot" | "/boot/efi" | "/efi")
+}
+
+#[cfg(test)]
+#[test]
+fn game_mode_status() {
+    assert_eq!(game_of("{\"game\":\"A \\\"B\\\"\",\"power\":true}").as_deref(), Some("A \"B\""));
+    assert_eq!(game_of("{\"game\":null,\"power\":false}"), None);
+}
+#[test]
+fn start_partition_is_no_disk() {
+    assert!(start_partition("/boot/efi") && !start_partition("/") && !start_partition("/mnt/boot") && !start_partition("C:\\"));
 }

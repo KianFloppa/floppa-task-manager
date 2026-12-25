@@ -370,6 +370,11 @@ impl App {
                 if ui.button("Run new task").clicked() {
                     self.new_task = Some(String::new());
                 }
+                if let Some(game) = &snap.game_mode {
+                    ui.add_space(8.0);
+                    let sign = egui::Label::new(RichText::new("Game Mode is on").color(Color32::from_rgb(0x3D, 0xDC, 0x84)));
+                    ui.add(sign).on_hover_text(format!("For {game}"));
+                }
             });
         });
     }
