@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.4 (2026-12-29)
+- Linux: the window is drawn without the graphics card. In our test it takes 22 MB of memory instead of 122 MB, opens three times as fast, and needs about a tenth of the processor time while it is open. It uses none of the graphics card's memory and looks the same.
+
 ## 0.1.3 (2026-12-25)
 - FloppaOS: shows at the top when Game Mode is on, and for which game.
 - Performance: the small start partition (/boot/efi) is no longer listed as a disk of its own.

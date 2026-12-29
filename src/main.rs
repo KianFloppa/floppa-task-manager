@@ -47,7 +47,7 @@ fn main() {
         vp = vp.with_icon(i);
     }
     let options = eframe::NativeOptions { viewport: vp, ..Default::default() };
-    if let Err(e) = eframe::run_native(NAME, options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, page))))) {
+    if let Err(e) = floppa_window::open(NAME, options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, page))))) {
         eprintln!("{NAME} couldn't start: {e}");
         std::process::exit(1);
     }
