@@ -1,34 +1,34 @@
 {
  "/": {
-  "date": "2026-12-24",
-  "hash": "0daa2dba2f399c81c4ba9368fdc957a630e5b9948348b3d005e58e712f627bb7"
+  "date": "2026-12-29",
+  "hash": "e608cce4884ad2b48bd694a10c17c40fb3cb88c29208e75bb9568f2a8fad7fa8"
  },
  "/contact/": {
-  "date": "2026-12-23",
-  "hash": "184af7d5b7cab9e39f032b1bf4610477b4e9cb590c329e017abfc833df23541e"
+  "date": "2026-12-29",
+  "hash": "6eb2b2bf68bf95259b6f1f92616d5f732b10027e6a752154872abc64cb562454"
  },
  "/download/": {
-  "date": "2026-12-24",
-  "hash": "3af8ed38f7e163b7c57dbb2a4d48ae233328a91211cb927ff576e99ebe6c5f99"
+  "date": "2026-12-29",
+  "hash": "64217cb415b0a70789ff1082696f9815577a8861e82eb2723b5fded74130f73a"
  },
  "/features/": {
-  "date": "2026-12-23",
-  "hash": "5a11b3d138a07a81798464bcb5a0ff8843a7f31d184eb1d484e148f373fe3150"
+  "date": "2026-12-29",
+  "hash": "0c2addde7020292f78fe016f80680b514540075b86b904c6492c2bda7dc23f0f"
  },
  "/legal/": {
-  "date": "2026-12-23",
-  "hash": "fe921cf98a8e6b9b064b1cd7828aa8e83231a65b1fc661677f55f050924b0569"
+  "date": "2026-12-29",
+  "hash": "bde7ffc2208d11ad5a71dd4057649676442bfcc43ff5f503770a404adb315864"
  },
  "/patch-notes/": {
-  "date": "2026-12-24",
-  "hash": "ff4f92e84d1b6f31c5ac3dcd2af28b1d59d1c7b5a411ac29aeb3e4d4bcf5801a"
+  "date": "2026-12-29",
+  "hash": "eb5268012cd9c9b9e31b756db3e784c9a35f0f61a0ea628341cb63d640b4ab70"
  },
  "/privacy/": {
-  "date": "2026-12-23",
-  "hash": "077de1bb7884d3ba5e4e35b17a280894e96729ffd4f41316b4f3af675408cfaf"
+  "date": "2026-12-29",
+  "hash": "010f5f969a7e22ae340fbd5e8c3139bdc8a7250c62bc2bd6d762d096f1c89301"
  },
  "/replace-task-manager/": {
-  "date": "2026-12-23",
-  "hash": "be79cb67d8e1d322e483674ef461def3f84a5b457a892dc90eceaec63faadbc7"
+  "date": "2026-12-29",
+  "hash": "c341dac964778dd53e84fa154ca0233407f4547c8f509cd084766968025e3414"
  }
 }

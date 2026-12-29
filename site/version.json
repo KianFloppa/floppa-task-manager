@@ -1,13 +1,13 @@
 {
-  "version": "0.1.3",
-  "notes": "FloppaOS: shows at the top when Game Mode is on, and for which game. Performance: the small start partition (/boot/efi) is no longer listed as a disk of its own.",
-  "date": "2026-12-25",
+  "version": "0.1.4",
+  "notes": "Linux: the window is drawn without the graphics card. In our test it takes 22 MB of memory instead of 122 MB, opens three times as fast, and needs about a tenth of the processor time while it is open. It uses none of the graphics card's memory and looks the same.",
+  "date": "2026-12-29",
   "windows": {
     "file": "FloppaTaskManager.exe",
-    "sha256": "caa91ede541dfcb1e32c898f6b454dbe2612d07b3b4f4d6ec8377c67492df1d2"
+    "sha256": "e19e1d4ec1f57b3e3eae70b73e12040fb096f919896efecced762864fddb21bf"
   },
   "linux": {
     "file": "floppa-task-manager-linux-x86_64",
-    "sha256": "9d5494370a84f847f00b4a08f000c9836e2b288fdbdc4eb60522f22fa3af4723"
+    "sha256": "43979da18838ebdf834a17c27ea014b5f322bd23f726e4c0317d212318c14e72"
   }
 }
