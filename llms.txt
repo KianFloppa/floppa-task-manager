@@ -1,0 +1,12 @@
+# Floppa Task Manager
+
+> Floppa Task Manager: a free, open-source task manager for Windows and Linux, written in Rust. Same layout on both, with a tray icon.
+
+Version 0.1.4, updated 29 December 2026. Free and open source (MIT). Windows 10 and 11, and Linux.
+
+- [Download](https://floppataskmanager.pages.dev/download/)
+- [Features](https://floppataskmanager.pages.dev/features/)
+- [Replace Windows Task Manager](https://floppataskmanager.pages.dev/replace-task-manager/)
+- [Patch notes](https://floppataskmanager.pages.dev/patch-notes/)
+- [Privacy policy](https://floppataskmanager.pages.dev/privacy/)
+- [Source code](https://github.com/KianFloppa/floppa-task-manager)

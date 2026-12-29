@@ -1,0 +1,13 @@
+{
+  "version": "0.1.4",
+  "notes": "Linux: the window is drawn without the graphics card. In our test it takes 22 MB of memory instead of 122 MB, opens three times as fast, and needs about a tenth of the processor time while it is open. It uses none of the graphics card's memory and looks the same.",
+  "date": "2026-12-29",
+  "windows": {
+    "file": "FloppaTaskManager.exe",
+    "sha256": "e19e1d4ec1f57b3e3eae70b73e12040fb096f919896efecced762864fddb21bf"
+  },
+  "linux": {
+    "file": "floppa-task-manager-linux-x86_64",
+    "sha256": "43979da18838ebdf834a17c27ea014b5f322bd23f726e4c0317d212318c14e72"
+  }
+}

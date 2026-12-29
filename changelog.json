@@ -1,0 +1,27 @@
+[
+ {
+  "version": "0.1.4",
+  "date": "2026-12-29",
+  "notes": "Linux: the window is drawn without the graphics card. In our test it takes 22 MB of memory instead of 122 MB, opens three times as fast, and needs about a tenth of the processor time while it is open. It uses none of the graphics card's memory and looks the same."
+ },
+ {
+  "version": "0.1.3",
+  "date": "2026-12-25",
+  "notes": "FloppaOS: shows at the top when Game Mode is on, and for which game. Performance: the small start partition (/boot/efi) is no longer listed as a disk of its own."
+ },
+ {
+  "version": "0.1.2",
+  "date": "2026-12-24",
+  "notes": "New: the app icon fills its space, so it is as big as other taskbar icons."
+ },
+ {
+  "version": "0.1.1",
+  "date": "2026-12-24",
+  "notes": "Move the columns by dragging them, a clear arrow on the sorted column, and startup apps separated from system parts."
+ },
+ {
+  "version": "0.1.0",
+  "date": "2026-12-23",
+  "notes": "First version: processes, performance, startup apps, users, details, services, tray icon, and Replace Windows Task Manager."
+ }
+]
