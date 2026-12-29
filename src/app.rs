@@ -845,9 +845,9 @@ fn fonts(ctx: &egui::Context) {
     } else {
         &["/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"]
     };
-    if let Some(bytes) = files.iter().find_map(|f| std::fs::read(f).ok()) {
+    if let Some(font) = files.iter().find_map(|f| floppa_window::font(std::path::Path::new(f))) {
         let mut d = egui::FontDefinitions::default();
-        d.font_data.insert("ui".into(), Arc::new(egui::FontData::from_owned(bytes)));
+        d.font_data.insert("ui".into(), Arc::new(font));
         d.families.get_mut(&egui::FontFamily::Proportional).unwrap().insert(0, "ui".into());
         ctx.set_fonts(d);
     }
