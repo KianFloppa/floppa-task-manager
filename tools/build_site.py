@@ -16,7 +16,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "site"
 SRC = ROOT / "tools" / "site"
 HOST = "https://floppataskmanager.pages.dev"
-PATREON = "https://www.patreon.com/c/kianfloppa"
 IMPRINT = "https://mein.online-impressum.de/kianfloppa/"
 CONTACT = "https://floppaland.com/contact/"
 DISCORD = "https://discord.gg/eMkAEEGpPB"
@@ -81,7 +80,7 @@ def header(path):
 
 
 FOOTER = f"""<footer class="foot"><div class="wrap">
-<div id="kf-footer" data-by="Made by" data-links="Legal imprint|{IMPRINT};Privacy|/privacy/;Terms|/legal/;Source code|{GITHUB}" data-note="Only official download: floppataskmanager.pages.dev. Not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation."></div>
+<div id="kf-footer" data-by="Made by" data-links="Privacy|/privacy/;Terms|/legal/;Source code|{GITHUB}" data-note="Only official download: floppataskmanager.pages.dev. Not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation."></div>
 </div></footer>
 <script src="/assets/kf-footer.js?v={asset_v('kf-footer.js')}" defer></script>
 <script src="/now/count.js" defer></script>"""
@@ -181,11 +180,7 @@ def home():
 {SHOTS}
 <h2>What it does</h2>
 {ticks(FEATURES)}
-</div>
-<div class="wrap"><div class="support">
-<p><b>Free, no ads, no account.</b> Made by KianFloppa. Support on Patreon means more time for Floppa Task Manager and other game projects and content.</p>
-<a class="btn-line" href="{PATREON}" rel="noopener">Support on Patreon</a>
-</div></div>"""
+</div>"""
     page("/", "Floppa Task Manager: free task manager for Windows and Linux", SHORT, main, ld=[APP_LD])
 
 
